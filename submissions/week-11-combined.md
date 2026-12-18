@@ -11,7 +11,7 @@ COMPONENT 2: Dependency Flow Visualizer
 Type: chart
 Live: https://lofistack-sayan.netlify.app/components/dependency-flow
 Repo: https://github.com/sayan30082000/LofiStack-90-day-challenge/blob/main/components/ui/dependency-flow.tsx
-Pros: Pick a package to see what it depends on and everything a change would break ("affects 7 nodes"), with flowing lines. Finds cycles and spells them out, shows the build order stage by stage, plus search, arrow keys and a table view.
+Pros: Pick a package to see what it depends on and everything a change would break ("affects 7 nodes"), each path flowing in its own colour. Finds cycles and spells them out, shows the build order stage by stage, plus search, arrow keys and a table view.
 Cons: Built for tens of nodes, not thousands. Positions are automatic, no dragging.
 
 Prompt: The full final prompt for each component is on its live page, under "Build prompt" (link + #prompt).

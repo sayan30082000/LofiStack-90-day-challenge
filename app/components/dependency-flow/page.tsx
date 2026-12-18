@@ -58,7 +58,7 @@ export default function Page() {
         {
           title: "Trace a change through a monorepo",
           description:
-            "Packages sit in layers: dependencies on the left, what uses them on the right (top to bottom on narrow screens). Select utils: it depends on types (blue) and changing it affects 7 packages and apps (amber), with dashes flowing along the lines. Switch between Depends on / Used by, search for a node, or use the arrow keys to follow the lines. Tick the box to create a cycle: it's listed in red and Show highlights it.",
+            "Packages sit in layers: dependencies on the left, what uses them on the right (top to bottom on narrow screens). Select utils: it depends on types (blue) and changing it affects 7 packages and apps (amber), with dashes flowing along the lines: each path has its own colour, matching the dots in the details. Switch between Depends on / Used by, search for a node, or use the arrow keys to follow the lines. Tick the box to create a cycle: it's listed in red and Show highlights it.",
           preview: <MonorepoDemo />,
           code: monorepoCode,
           minHeight: 620,
@@ -80,7 +80,7 @@ export default function Page() {
         { name: "label", type: "string", default: '"Dependencies"', description: "Accessible name of the graph and list." },
         { name: "defaultSelected", type: "string", description: "Node selected at first." },
         { name: "onSelect", type: "(id: string | null) => void", description: "Called when the selection changes." },
-        { name: "orientation", type: '"auto" | "horizontal" | "vertical"', default: '"auto"', description: "auto lays layers left to right from a 40rem container, else top to bottom." },
+        { name: "orientation", type: '"auto" | "horizontal" | "vertical"', default: '"auto"', description: "auto lays layers left to right when they fit side by side, else top to bottom. The graph narrows its gaps and boxes to fit before it scrolls." },
         { name: "showBuildOrder", type: "boolean", default: "true", description: "Stages that can run in parallel, from layoutLayers." },
         { name: "animateFlow", type: "boolean", default: "true", description: "Moving dashes along highlighted lines. Off with reduced motion." },
         { name: "groupClassName", type: "Record<string, string>", description: "Colour classes for each group's tag." },

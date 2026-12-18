@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Layers, List, Network, RefreshCcw, Search, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -238,6 +238,18 @@ const DEFAULT_LABELS: DependencyFlowLabels = {
   columns: ["Node", "Depends on", "Used by", "Stage"],
 };
 
+/** One colour per flow path (each direct dependency or dependent of the selected node starts a path). */
+const FLOW_COLORS = [
+  { stroke: "stroke-indigo-600 dark:stroke-indigo-400", fill: "fill-indigo-600 dark:fill-indigo-400", dot: "bg-indigo-600 dark:bg-indigo-400" },
+  { stroke: "stroke-emerald-600 dark:stroke-emerald-400", fill: "fill-emerald-600 dark:fill-emerald-400", dot: "bg-emerald-600 dark:bg-emerald-400" },
+  { stroke: "stroke-amber-500 dark:stroke-amber-400", fill: "fill-amber-500 dark:fill-amber-400", dot: "bg-amber-500 dark:bg-amber-400" },
+  { stroke: "stroke-sky-600 dark:stroke-sky-400", fill: "fill-sky-600 dark:fill-sky-400", dot: "bg-sky-600 dark:bg-sky-400" },
+  { stroke: "stroke-fuchsia-600 dark:stroke-fuchsia-400", fill: "fill-fuchsia-600 dark:fill-fuchsia-400", dot: "bg-fuchsia-600 dark:bg-fuchsia-400" },
+  { stroke: "stroke-orange-600 dark:stroke-orange-400", fill: "fill-orange-600 dark:fill-orange-400", dot: "bg-orange-600 dark:bg-orange-400" },
+  { stroke: "stroke-teal-600 dark:stroke-teal-400", fill: "fill-teal-600 dark:fill-teal-400", dot: "bg-teal-600 dark:bg-teal-400" },
+  { stroke: "stroke-lime-600 dark:stroke-lime-400", fill: "fill-lime-600 dark:fill-lime-400", dot: "bg-lime-600 dark:bg-lime-400" },
+];
+
 const W = 148;
 const H = 44;
 const GAP_X = 72;
@@ -250,6 +262,23 @@ const STYLES = `
 .lofi-dependency-flow-run { stroke-dasharray: 6 6; animation: lofi-dependency-flow-dash 900ms linear infinite; }
 @media (prefers-reduced-motion: reduce) { .lofi-dependency-flow-run { animation: none; stroke-dasharray: none; } }
 `;
+
+/** Names separated by commas, each with a dot in the colour of its path in the graph. */
+function ColoredList({ ids, name, color }: { ids: string[]; name: (id: string) => string; color: (id: string) => string }) {
+  return (
+    <>
+      {ids.map((id, i) => (
+        <Fragment key={id}>
+          {i > 0 && ", "}
+          <span className="whitespace-nowrap">
+            <span aria-hidden className={cn("mr-1 inline-block size-2 rounded-full align-middle", color(id))} />
+            {name(id)}
+          </span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 /**
  * Interactive dependency graph: layered layout, upstream and downstream tracing with the impact of
@@ -275,21 +304,27 @@ export function DependencyFlow({
   const [view, setView] = useState<"graph" | "list">("graph");
   const [query, setQuery] = useState("");
   const [cycleShown, setCycleShown] = useState<number | null>(null);
-  const [wide, setWide] = useState(true);
+  const [space, setSpace] = useState(Infinity);
 
-  // "auto": left to right when the container is wide enough, else top to bottom.
+  // Measure the space: "auto" lays out left to right from 640px, and the graph shrinks its gaps to fit.
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || orientation !== "auto" || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 640));
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setSpace(e.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [orientation]);
-  const horizontal = orientation === "horizontal" || (orientation === "auto" && wide);
+  }, []);
 
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const { deps, dependents } = useMemo(() => edgesOf(nodes), [nodes]);
   const { layers, layerOf, backEdges } = useMemo(() => layoutLayers(nodes), [nodes]);
+  // "auto" goes left to right only when every layer fits side by side at the narrowest spacing.
+  const horizontal =
+    orientation === "horizontal" ||
+    (orientation === "auto" && space >= 640 && space - 34 >= layers.length * 112 + (layers.length - 1) * 28);
+  // Room below for the loops of cycle edges (left to right). Top to bottom, the loops sit in the
+  // region padding on the right, so they cost no width on a phone.
+  const loopRoom = backEdges.size && horizontal ? 40 : 0;
   const cycles = useMemo(() => findCycles(nodes), [nodes]);
   const name = (id: string) => byId.get(id)?.label ?? id;
 
@@ -308,15 +343,32 @@ export function DependencyFlow({
 
   // Positions: layers along the main axis, each layer centred on the cross axis.
   const longest = Math.max(1, ...layers.map((l) => l.length));
+  // Fit the row of boxes into the measured width (minus the region's padding and border, and the
+  // room for cycle loops on the right when vertical): first narrower gaps, then narrower boxes,
+  // and only below that does the graph scroll.
+  const across = horizontal ? layers.length : longest;
+  const fit = (() => {
+    const avail = space - 34 - (horizontal ? 0 : loopRoom);
+    const [gapMax, gapMin, wMin] = horizontal ? [GAP_X, 28, 112] : [V_GAP_X, 6, 84];
+    if (!Number.isFinite(avail) || across < 2 || across * W + (across - 1) * gapMax <= avail) return { nw: W, gap: gapMax };
+    const gap = Math.max(gapMin, Math.floor((avail - across * W) / (across - 1)));
+    const nw = Math.max(wMin, Math.min(W, Math.floor((avail - (across - 1) * gap) / across)));
+    return { nw, gap };
+  })();
+  const nw = fit.nw;
+  // Narrow boxes (phones) get less padding and a smaller label so whole names still fit.
+  const narrow = nw < 120;
+  const gapX = horizontal ? fit.gap : GAP_X;
+  const vGapX = horizontal ? V_GAP_X : fit.gap;
   const position = (id: string) => {
     const l = layerOf[id];
     const i = layers[l].indexOf(id);
     const offset = (longest - layers[l].length) / 2;
     return horizontal
-      ? { x: l * (W + GAP_X), y: (i + offset) * (H + GAP_Y) }
-      : { x: (i + offset) * (W + V_GAP_X), y: l * (H + V_GAP_Y) };
+      ? { x: l * (nw + gapX), y: (i + offset) * (H + GAP_Y) }
+      : { x: (i + offset) * (nw + vGapX), y: l * (H + V_GAP_Y) };
   };
-  const width = horizontal ? layers.length * (W + GAP_X) - GAP_X : longest * (W + V_GAP_X) - V_GAP_X;
+  const width = horizontal ? layers.length * (nw + gapX) - gapX : longest * (nw + vGapX) - vGapX;
   const height = horizontal ? longest * (H + GAP_Y) - GAP_Y : layers.length * (H + V_GAP_Y) - V_GAP_Y;
 
   const lit = (id: string) => {
@@ -331,6 +383,40 @@ export function DependencyFlow({
     const upEdge = focus !== "dependents" && (node === selected || up.has(node)) && up.has(dep);
     const downEdge = focus !== "deps" && (dep === selected || down.has(dep)) && down.has(node);
     return upEdge || downEdge;
+  };
+
+  // Each direct dependent (downstream) and direct dependency (upstream) of the selection starts a
+  // path with its own colour; nodes further along inherit the colour of the first path that reaches them.
+  const branches = useMemo(() => {
+    const down = new Map<string, number>();
+    const up = new Map<string, number>();
+    if (!selected) return { down, up };
+    let next = 0;
+    const spread = (start: string[], map: Map<string, number>, step: Record<string, string[]>) => {
+      const queue: string[] = [];
+      for (const id of start) {
+        if (map.has(id) || id === selected) continue;
+        map.set(id, next++);
+        queue.push(id);
+      }
+      while (queue.length) {
+        const v = queue.shift()!;
+        for (const w of step[v] ?? []) {
+          if (map.has(w) || w === selected) continue;
+          map.set(w, map.get(v)!);
+          queue.push(w);
+        }
+      }
+    };
+    spread(dependents[selected] ?? [], down, dependents);
+    spread(deps[selected] ?? [], up, deps);
+    return { down, up };
+  }, [selected, deps, dependents]);
+  const colorOf = (branch: number | undefined) => FLOW_COLORS[(branch ?? 0) % FLOW_COLORS.length];
+  /** The path colour of a lit edge dep → node: the branch of the node it flows out of. */
+  const edgeBranch = (node: string, dep: string) => {
+    if (focus !== "deps" && (dep === selected || down.has(dep)) && down.has(node)) return dep === selected ? branches.down.get(node) : branches.down.get(dep);
+    return node === selected ? branches.up.get(dep) : branches.up.get(node);
   };
 
   /* ---------- Keyboard: arrows follow the lines ---------- */
@@ -378,9 +464,10 @@ export function DependencyFlow({
         aria-describedby={`${uid}-d-${id}`}
         onClick={() => select(isSel ? null : id)}
         onKeyDown={onNodeKey(id)}
-        style={{ left: p.x, top: p.y, width: W, height: H }}
+        style={{ left: p.x, top: p.y, width: nw, height: H }}
         className={cn(
-          "absolute flex flex-col justify-center rounded-lg border px-2.5 text-left outline-none transition-[opacity,box-shadow,background-color] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900",
+          narrow ? "px-1.5" : "px-2.5",
+          "absolute flex flex-col justify-center rounded-lg border text-left outline-none transition-[opacity,box-shadow,background-color] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900",
           !lit(id)
             ? // Dimmed with lighter colours, not opacity: the label stays readable (AA).
               "border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
@@ -396,7 +483,7 @@ export function DependencyFlow({
           match && "ring-2 ring-indigo-400 ring-offset-1 dark:ring-offset-zinc-900",
         )}
       >
-        <span className="truncate font-mono text-[13px] font-semibold leading-tight">{n.label ?? n.id}</span>
+        <span className={cn("truncate font-mono font-semibold leading-tight", narrow ? "text-[11px]" : "text-[13px]")}>{n.label ?? n.id}</span>
         {n.group && (
           <span className={cn("mt-0.5 w-fit truncate rounded px-1 text-[10px] font-medium uppercase leading-4 tracking-wide", isSel ? "bg-indigo-900 text-white dark:bg-indigo-950" : (groupClassName[n.group] ?? "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"))}>
             {n.group}
@@ -409,16 +496,16 @@ export function DependencyFlow({
 
   const edgePath = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     if (horizontal) {
-      const x1 = from.x + W;
+      const x1 = from.x + nw;
       const y1 = from.y + H / 2;
       const x2 = to.x;
       const y2 = to.y + H / 2;
       const c = Math.max(24, (x2 - x1) / 2);
       return `M ${x1} ${y1} C ${x1 + c} ${y1}, ${x2 - c} ${y2}, ${x2} ${y2}`;
     }
-    const x1 = from.x + W / 2;
+    const x1 = from.x + nw / 2;
     const y1 = from.y + H;
-    const x2 = to.x + W / 2;
+    const x2 = to.x + nw / 2;
     const y2 = to.y;
     const c = Math.max(20, (y2 - y1) / 2);
     return `M ${x1} ${y1} C ${x1} ${y1 + c}, ${x2} ${y2 - c}, ${x2} ${y2}`;
@@ -427,10 +514,10 @@ export function DependencyFlow({
   const backPath = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     if (horizontal) {
       const y = Math.max(from.y, to.y) + H + 28;
-      return `M ${from.x + W / 2} ${from.y + H} C ${from.x + W / 2} ${y}, ${to.x + W / 2} ${y}, ${to.x + W / 2} ${to.y + H}`;
+      return `M ${from.x + nw / 2} ${from.y + H} C ${from.x + nw / 2} ${y}, ${to.x + nw / 2} ${y}, ${to.x + nw / 2} ${to.y + H}`;
     }
-    const x = Math.max(from.x, to.x) + W + 28;
-    return `M ${from.x + W} ${from.y + H / 2} C ${x} ${from.y + H / 2}, ${x} ${to.y + H / 2}, ${to.x + W} ${to.y + H / 2}`;
+    const x = Math.max(from.x, to.x) + nw + 14;
+    return `M ${from.x + nw} ${from.y + H / 2} C ${x} ${from.y + H / 2}, ${x} ${to.y + H / 2}, ${to.x + nw} ${to.y + H / 2}`;
   };
 
   return (
@@ -541,20 +628,27 @@ export function DependencyFlow({
           tabIndex={-1}
           className="overflow-auto rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-950/40"
         >
-          <div className="relative" style={{ width: width + (horizontal ? 0 : 40), height: height + (horizontal ? 40 : 0) }}>
+          <div className="relative" style={{ width: width + (horizontal ? 0 : loopRoom), height: height + (horizontal ? loopRoom : 0) }}>
             <svg aria-hidden className="absolute inset-0 overflow-visible" width={width} height={height}>
               <defs>
                 <marker id={`${uid}-arrow`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                   <path d="M0,0 L8,4 L0,8 z" className="fill-zinc-400 dark:fill-zinc-500" />
                 </marker>
-                <marker id={`${uid}-arrow-lit`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                  <path d="M0,0 L8,4 L0,8 z" className="fill-indigo-600 dark:fill-indigo-400" />
+                <marker id={`${uid}-arrow-cycle`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M0,0 L8,4 L0,8 z" className="fill-rose-500" />
                 </marker>
+                {FLOW_COLORS.map((c, i) => (
+                  <marker key={i} id={`${uid}-arrow-${i}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0,0 L8,4 L0,8 z" className={c.fill} />
+                  </marker>
+                ))}
               </defs>
               {nodes.flatMap((n) =>
                 deps[n.id].map((d) => {
                   const back = backEdges.has(`${n.id}>${d}`);
                   const on = edgeLit(n.id, d);
+                  // Cycles are rose; a traced path gets its branch colour.
+                  const tone = cycleSet ? null : on ? edgeBranch(n.id, d) ?? 0 : null;
                   const from = position(d);
                   const to = position(n.id);
                   return (
@@ -563,9 +657,9 @@ export function DependencyFlow({
                       d={back ? backPath(to, from) : edgePath(from, to)}
                       fill="none"
                       strokeWidth={on ? 2.25 : 1.5}
-                      markerEnd={`url(#${uid}-arrow${on ? "-lit" : ""})`}
+                      markerEnd={`url(#${uid}-arrow${tone !== null ? `-${tone % FLOW_COLORS.length}` : on || back ? "-cycle" : ""})`}
                       className={cn(
-                        back ? "stroke-rose-500" : on ? "stroke-indigo-600 dark:stroke-indigo-400" : "stroke-zinc-300 dark:stroke-zinc-700",
+                        tone !== null ? colorOf(tone).stroke : back || on ? "stroke-rose-500" : "stroke-zinc-300 dark:stroke-zinc-700",
                         on && animateFlow && "lofi-dependency-flow-run",
                         (selected || cycleSet) && !on && "opacity-40",
                       )}
@@ -647,7 +741,7 @@ export function DependencyFlow({
                   {L.dependsOn}
                 </dt>
                 <dd>
-                  {deps[selected].length ? `${listOf(deps[selected])}` : L.nothing}
+                  {deps[selected].length ? <ColoredList ids={deps[selected]} name={name} color={(id) => colorOf(branches.up.get(id)).dot} /> : L.nothing}
                   {up.size > deps[selected].length && <span className="text-zinc-600 dark:text-zinc-400"> (+{up.size - deps[selected].length} indirectly)</span>}
                 </dd>
                 <dt className="flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300">
@@ -655,7 +749,7 @@ export function DependencyFlow({
                   {L.usedBy}
                 </dt>
                 <dd>
-                  {dependents[selected].length ? listOf(dependents[selected]) : L.nothing}
+                  {dependents[selected].length ? <ColoredList ids={dependents[selected]} name={name} color={(id) => colorOf(branches.down.get(id)).dot} /> : L.nothing}
                   {down.size > dependents[selected].length && <span className="text-zinc-600 dark:text-zinc-400"> (+{down.size - dependents[selected].length} indirectly)</span>}
                 </dd>
               </dl>

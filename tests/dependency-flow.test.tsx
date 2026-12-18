@@ -88,6 +88,17 @@ describe("<DependencyFlow />", () => {
     expect(screen.getByRole("rowheader", { name: "api" }).closest("tr")!.textContent).toContain("types, utils");
   });
 
+  it("gives each traced path its own colour, matching the dots in the details", () => {
+    const { container } = render(<DependencyFlow nodes={NODES} defaultSelected="utils" orientation="horizontal" animateFlow />);
+    const colourOf = (cls: string | null) => cls?.match(/stroke-(\w+)-\d+/)?.[1];
+    const lit = [...container.querySelectorAll("svg path.lofi-dependency-flow-run")].map((p) => colourOf(p.getAttribute("class")));
+    // utils is used by ui and api (two paths) and depends on types (a third): three colours.
+    expect(new Set(lit).size).toBe(3);
+    const dots = [...container.querySelectorAll("dd span[aria-hidden]")].map((d) => d.className.match(/bg-(\w+)-\d+/)?.[1]);
+    expect(new Set(dots).size).toBe(3);
+    expect(new Set(lit)).toEqual(new Set(dots));
+  });
+
   it("selects the first search match on Enter", () => {
     render(<DependencyFlow nodes={NODES} orientation="horizontal" />);
     const box = screen.getByRole("searchbox", { name: "Find a node" });
