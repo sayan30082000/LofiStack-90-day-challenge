@@ -4,7 +4,7 @@ import { AgeDemo, PriceDemo, TimeDemo } from "./demos";
 
 export const metadata: Metadata = {
   title: "Dual Range Slider",
-  description: "Two-thumb range slider with a histogram that highlights the selected range, synced number inputs and full keyboard support.",
+  description: "A density-aware range slider: the track can space values by how many items sit there, with a live count, quick ranges from the data, an empty-range guard, a histogram, synced inputs and full keyboard support.",
 };
 
 const priceCode = `
@@ -27,7 +27,16 @@ const [range, setRange] = useState<RangeValue>([120, 640]);
   inputPrefix="$"
   thumbLabels={["Minimum price", "Maximum price"]}
   name={["price_min", "price_max"]}         // hidden inputs for native forms
-/>`;
+  defaultScale="density"                    // crowded prices get more of the track
+  scaleToggle                               // Even / By items switch
+  showCount                                 // "312 of 1,040 products (30%)"
+  presets="quantiles"                       // Lowest 25% · Middle 50% · Top 25%
+/>
+
+// The density logic is exported and pure:
+densityScale(priceBuckets, 0, 1000).toPos(200)   // share of the track below $200
+quantileOf(priceBuckets, 0, 1000, 0.25)          // where the cheapest quarter ends
+widenToItems(priceBuckets, 0, 1000, [400, 475])  // the smallest widening that reaches products`;
 
 const ageCode = `
 const [range, setRange] = useState<RangeValue>([25, 34]);
@@ -81,10 +90,10 @@ export default function Page() {
         {
           title: "Price filter",
           description:
-            "$0 to $1000 with a histogram whose bars light up exactly up to each thumb, synced inputs, a $50 minimum gap and a loading state for the counts.",
+            "$0 to $1000 on skewed data: most products cost under $300, so in By items spacing that band gets most of the track (bars widen where products crowd, and the labels under the track show the uneven scale); switch to Even to compare. The count updates as you drag, the chips pick the cheapest quarter, the middle half or the top quarter, and $400–$475 holds no products, so the slider says so and offers to widen. Synced inputs, a $50 minimum gap and a loading state for the counts.",
           preview: <PriceDemo />,
           code: priceCode,
-          minHeight: 360,
+          minHeight: 460,
         },
         {
           title: "Age range",
@@ -115,6 +124,12 @@ export default function Page() {
         { name: "histogramLoading", type: "boolean", default: "false", description: "Pulsing skeleton bars in place of the histogram." },
         { name: "histogramHeight", type: "number", default: "56", description: "Histogram height in pixels." },
         { name: "histogramEmptyText", type: "string", default: '"No data for this range"', description: "Shown when the histogram is empty or all zeros." },
+        { name: "defaultScale", type: '"linear" | "density"', default: '"linear"', description: "density spaces the track by how many items sit at each value (needs histogram)." },
+        { name: "scaleToggle", type: "boolean", default: "false", description: "Shows the Even / By items switch." },
+        { name: "showCount", type: "boolean", default: "false", description: "Items in the range, counted from the histogram, announced once per committed change." },
+        { name: "countLabel", type: "(count, total) => ReactNode", description: 'The count line. Default "312 of 1,040 items (30%)".' },
+        { name: "presets", type: '"quantiles" | { label, value }[]', description: "Quick range chips: quantiles builds Lowest 25% / Middle 50% / Top 25% from the data." },
+        { name: "emptyGuard", type: "boolean", default: "showCount", description: "When the range holds no items, say so and offer Widen to the nearest items." },
         { name: "disabled", type: "boolean", default: "false", description: "Disables dragging, keys and inputs." },
         { name: "label", type: "ReactNode", description: "Visible label. Names the group." },
         { name: "ariaLabel", type: "string", description: "Accessible name when there is no visible label." },
@@ -137,6 +152,7 @@ export default function Page() {
         "Pointer drags use pointer capture, so dragging keeps working outside the track. Clicking the track or a bar moves the nearest thumb; when the thumbs overlap, the drag direction picks one.",
         "Each thumb has a 40px hit area and a visible focus ring. The inputs have visible labels and announce out-of-range errors.",
         "Errors set aria-invalid and are linked with aria-describedby. Reduced motion removes the glide and tooltip transitions.",
+        "The spacing switch and the quick-range chips are buttons with aria-pressed. The item count is announced politely once per committed change, not on every drag frame, and the empty-range notice is plain text with a real Widen button. The tick labels under a density track are decorative: each thumb already reports its own value.",
       ]}
     />
   );

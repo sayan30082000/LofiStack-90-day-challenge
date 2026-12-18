@@ -133,6 +133,15 @@ export const agentLogs: AgentLog[] = [
       "The review flagged 4 important bugs in Code Review Workspace, each with a way to trigger it. 1) On phones the diff showed the unified layout while the Split button was marked pressed, so screen readers announced the wrong view; auto view now follows the measured width. 2) The decision callback ran inside a React state updater, so it fired twice per click in development; moved out. 3) A comment on an unchanged line inside a folded block was invisible but still blocked Approve, so a review could never be approved; lines with comments are no longer folded. 4) The diff built a full n×m table: two 10,000-line files needed about 400 MB and could crash the tab. It now skips the shared start and end and falls back above 4 million cells: 20,000 shared lines plus 1 edit diff instantly, and a 5,000-line rewrite finishes in under a second. Added 2 tests (huge diffs; a comment inside unchanged lines) that fail on the old code. A slow accessibility test (axe on the doubled layout) got a longer timeout. Result: 324 tests pass; lint, types and the a11y audit are clean.",
     automated: true,
   },
+  {
+    week: 12,
+    task: "Write launch copy for the gallery: site intro, LinkedIn post and 3 tweets",
+    agent: "Claude Code",
+    workflow: "Write launch copy for my component gallery from the real registry (released components, their features and links): a 2-sentence homepage intro, a LinkedIn post under 180 words with 3 highlights, and 3 short posts for X, each featuring one component with its direct link. Plain, confident tone, no hype words. Then check it with a script: sentence, word and character limits (X counts a link as 23), a banned-word list, and that every linked component is really released; check each claim against the component's code.",
+    result:
+      "The new homepage intro is live: 2 sentences that say what every component comes with (live demo, code, the prompt that built it, a keyboard and accessibility check) and what the agent logs are, with the component count read from the registry so it stays true each week. The LinkedIn post (151 words, 3 highlights) and 3 X posts (176–211 characters) are saved as drafts, not posted. The check script passed every rule; checking claims against the code changed one line: the data table post now says the summary totals only the matching rows, which is what the code does. Saved about an hour of drafting and fact-checking.",
+    automated: true,
+  },
 ];
 
 /** One different kind of task per week. Week 1 is already logged above. */

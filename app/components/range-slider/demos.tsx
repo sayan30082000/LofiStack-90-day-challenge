@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, RefreshCw, Users, Clock } from "lucide-react";
-import { RangeSlider, type RangeValue } from "@/components/ui/range-slider";
+import { RangeSlider, countInRange as countBuckets, type RangeValue } from "@/components/ui/range-slider";
 import { cn } from "@/lib/utils";
 
 /* ---------- Price filter ---------- */
@@ -10,25 +10,19 @@ import { cn } from "@/lib/utils";
 const PRICE_MIN = 0;
 const PRICE_MAX = 1000;
 
-/** 40 deterministic buckets of $25: a big cluster of budget items and a smaller premium bump. */
+/**
+ * 40 deterministic buckets of $25: a big cluster of budget items, a smaller premium bump, and no
+ * products at all from $400 to $475 (a real gap, so the empty-range guard has something to catch).
+ */
 const PRICE_HISTOGRAM = Array.from({ length: 40 }, (_, i) =>
-  Math.round(58 * Math.exp(-(((i - 8) / 6) ** 2)) + 22 * Math.exp(-(((i - 26) / 4) ** 2)) + 3 + ((i * 7) % 5)),
+  i >= 16 && i <= 18 ? 0 : Math.round(58 * Math.exp(-(((i - 8) / 6) ** 2)) + 22 * Math.exp(-(((i - 26) / 4) ** 2)) + 3 + ((i * 7) % 5)),
 );
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const formatPrice = (n: number) => usd.format(n);
 
-/** Counts products in the range, weighting the edge buckets by how much of them is covered. */
-function countInRange([lo, hi]: RangeValue) {
-  const width = (PRICE_MAX - PRICE_MIN) / PRICE_HISTOGRAM.length;
-  return Math.round(
-    PRICE_HISTOGRAM.reduce((sum, h, i) => {
-      const b0 = PRICE_MIN + i * width;
-      const overlap = Math.max(0, Math.min(hi, b0 + width) - Math.max(lo, b0));
-      return sum + h * (overlap / width);
-    }, 0),
-  );
-}
+/** Products in the range (edge buckets counted by how much of them is covered). */
+const countInRange = (r: RangeValue) => Math.round(countBuckets(PRICE_HISTOGRAM, PRICE_MIN, PRICE_MAX, r));
 
 export function PriceDemo() {
   const [range, setRange] = useState<RangeValue>([120, 640]);
@@ -46,7 +40,6 @@ export function PriceDemo() {
     timer.current = setTimeout(() => setLoading(false), 1400);
   };
 
-  const count = countInRange(range);
   const isDefault = range[0] === PRICE_MIN && range[1] === PRICE_MAX;
 
   return (
@@ -56,7 +49,7 @@ export function PriceDemo() {
           <div>
             <h3 className="text-sm font-semibold">Price</h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-              {loading ? "Updating counts…" : `${count} of ${countInRange([PRICE_MIN, PRICE_MAX])} products`}
+              {loading ? "Updating counts…" : `${countInRange([PRICE_MIN, PRICE_MAX])} products in stock`}
             </p>
           </div>
           <div className="flex gap-1">
@@ -92,12 +85,19 @@ export function PriceDemo() {
           thumbLabels={["Minimum price", "Maximum price"]}
           inputLabels={["Min", "Max"]}
           name={["price_min", "price_max"]}
+          defaultScale="density"
+          scaleToggle
+          showCount
+          countLabel={(c, total) => `${c} of ${total} products (${Math.round((c / total) * 100)}%)`}
+          presets="quantiles"
         />
       </div>
       <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-dashed border-zinc-300 p-4 text-sm dark:border-zinc-700">
         <Readout label="onChange (live)" value={`${formatPrice(range[0])} – ${formatPrice(range[1])}`} />
         <Readout label="onChangeEnd (committed)" value={`${formatPrice(committed[0])} – ${formatPrice(committed[1])}`} />
         <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-zinc-500 marker:text-zinc-400 dark:text-zinc-400">
+          <li>By items spacing gives the crowded budget prices most of the track; Even spaces dollars equally.</li>
+          <li>Try $400–$475: no products there, and Widen finds the nearest ones.</li>
           <li>Click the bars or the track to move the nearest thumb.</li>
           <li>Thumbs stay at least $50 apart.</li>
           <li>Type in the inputs: valid numbers move the thumbs as you type.</li>

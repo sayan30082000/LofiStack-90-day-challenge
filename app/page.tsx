@@ -33,7 +33,6 @@ const LOGS_PER_MONTH = 4;
 export default function Home() {
   const months = getMonths();
   const spares = getSpares();
-  const weeks = months.flatMap((m) => m.weeks);
   const built = registry.length;
   const logs = agentLogs.length;
 
@@ -48,8 +47,9 @@ export default function Home() {
             {siteConfig.ownerName}&apos;s {siteConfig.title}
           </h1>
           <p className="mt-4 text-lg text-zinc-600 dark:text-zinc-400">
-            Every week of the challenge in one place: 2 components with their live demo, code and build prompt, plus the
-            week&apos;s agent log. {formatRange(weeks[0].start, weeks[weeks.length - 1].end)}.
+            {built} React and Tailwind components, two a week, each with a live demo, its code and the exact prompt that
+            built it, and each checked with the keyboard and an accessibility audit before it goes live. Beside them, a
+            weekly log of one real task done with an AI agent: what it was, how it ran and what it found.
           </p>
           <div className="mt-5">
             <PromptDialog

@@ -2,7 +2,7 @@
 export const siteConfig = {
   ownerName: "Sayan Das",
   title: "Component Gallery",
-  description: "Reusable React + Tailwind components built for the LofiStack 90 Day Build Challenge.",
+  description: "React + Tailwind components with live demos, code and build prompts, built two a week for the LofiStack 90 Day Build Challenge.",
   /** Production URL without a trailing slash, e.g. https://yourname.netlify.app */
   url: "https://lofistack-sayan.netlify.app",
   repoUrl: "https://github.com/sayan30082000/LofiStack-90-day-challenge",
@@ -14,5 +14,5 @@ export const siteConfig = {
    * Components from weeks after this one stay hidden (their pages 404) even though the code is built.
    * Raise it by 1 each week before you post that week's components.
    */
-  releasedThroughWeek: 11,
+  releasedThroughWeek: 12,
 };

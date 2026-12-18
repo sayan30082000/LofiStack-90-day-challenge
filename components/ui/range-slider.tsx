@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -71,8 +72,116 @@ export interface RangeSliderProps {
   inputErrorText?: (low: string, high: string) => string;
   /** Names for two hidden inputs so the range posts with a native form. */
   name?: [string, string];
+  /**
+   * How values sit on the track. "density" gives each stretch room in proportion to how many
+   * items it holds (from `histogram`), so a crowded price band is wide and easy to pick in.
+   */
+  defaultScale?: RangeScale;
+  /** Shows the Even / By items switch (needs `histogram`). */
+  scaleToggle?: boolean;
+  /** Shows "312 of 1,040 items (30%)" for the selected range, counted from `histogram`. */
+  showCount?: boolean;
+  /** The count line. Default: "{count} of {total} items ({share}%)". */
+  countLabel?: (count: number, total: number) => ReactNode;
+  /** Quick ranges: "quantiles" builds Lowest 25% / Middle 50% / Top 25% from `histogram`. */
+  presets?: "quantiles" | RangePreset[];
+  /** When the range holds no items, say so and offer to widen it to the nearest ones. */
+  emptyGuard?: boolean;
   /** Classes for the root. Override --rs-accent, --rs-bar and --rs-bar-on to recolor. */
   className?: string;
+}
+
+export type RangeScale = "linear" | "density";
+export interface RangePreset {
+  label: string;
+  value: RangeValue;
+}
+
+/* ---------- Density helpers (pure) ---------- */
+
+/**
+ * Maps values to track positions (0–1) and back. "density" mixes an even spread (15%) with the
+ * share of items before each point (85%), so crowded stretches get most of the track while empty
+ * ones keep a little room. Buckets are spread evenly from min to max.
+ */
+export function densityScale(histogram: number[] | undefined, min: number, max: number, scale: RangeScale = "density", mix = 0.85) {
+  const span = Math.max(max - min, Number.EPSILON);
+  const n = histogram?.length ?? 0;
+  const total = histogram?.reduce((s, h) => s + Math.max(0, h), 0) ?? 0;
+  if (scale === "linear" || !n || total <= 0) {
+    return {
+      edges: Array.from({ length: n + 1 }, (_, k) => (n ? k / n : 0)),
+      toPos: (v: number) => Math.min(Math.max((v - min) / span, 0), 1),
+      toValue: (p: number) => min + Math.min(Math.max(p, 0), 1) * span,
+    };
+  }
+  const edges = [0];
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    acc += Math.max(0, histogram![i]);
+    edges.push((1 - mix) * ((i + 1) / n) + mix * (acc / total));
+  }
+  edges[n] = 1;
+  return {
+    edges,
+    toPos(v: number) {
+      const k = Math.min(Math.max(((v - min) / span) * n, 0), n);
+      const i = Math.min(Math.floor(k), n - 1);
+      return edges[i] + (k - i) * (edges[i + 1] - edges[i]);
+    },
+    toValue(p: number) {
+      const q = Math.min(Math.max(p, 0), 1);
+      let i = 0;
+      while (i < n - 1 && edges[i + 1] < q) i++;
+      const w = edges[i + 1] - edges[i];
+      return min + ((i + (w > 0 ? (q - edges[i]) / w : 0)) / n) * span;
+    },
+  };
+}
+
+/** Items in [lo, hi], counting edge buckets by how much of them the range covers. */
+export function countInRange(histogram: number[], min: number, max: number, [lo, hi]: RangeValue): number {
+  const width = (max - min) / histogram.length;
+  return histogram.reduce((sum, h, i) => {
+    const b0 = min + i * width;
+    const overlap = Math.max(0, Math.min(hi, b0 + width) - Math.max(lo, b0));
+    return sum + Math.max(0, h) * (width > 0 ? overlap / width : 0);
+  }, 0);
+}
+
+/** The value below which a share `q` (0–1) of the items fall, assuming items spread evenly inside a bucket. */
+export function quantileOf(histogram: number[], min: number, max: number, q: number): number {
+  const total = histogram.reduce((s, h) => s + Math.max(0, h), 0);
+  if (!histogram.length || total <= 0) return min + (max - min) * q;
+  const width = (max - min) / histogram.length;
+  const target = Math.min(Math.max(q, 0), 1) * total;
+  let acc = 0;
+  for (let i = 0; i < histogram.length; i++) {
+    const h = Math.max(0, histogram[i]);
+    if (acc + h >= target && h > 0) return min + (i + (target - acc) / h) * width;
+    acc += h;
+  }
+  return max;
+}
+
+/** The smallest widening of [lo, hi] that reaches a non-empty bucket, or null if there are no items. */
+export function widenToItems(histogram: number[], min: number, max: number, [lo, hi]: RangeValue): RangeValue | null {
+  const width = (max - min) / histogram.length;
+  let best: RangeValue | null = null;
+  let bestCost = Infinity;
+  histogram.forEach((h, i) => {
+    if (h <= 0) return;
+    const b0 = min + i * width;
+    const b1 = b0 + width;
+    // Reach just into the bucket's nearer edge (a quarter of it), not all of it.
+    const next: RangeValue = b1 <= lo ? [b1 - width / 4, hi] : b0 >= hi ? [lo, b0 + width / 4] : [lo, hi];
+    const cost = lo - next[0] + (next[1] - hi);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = next;
+    }
+  });
+  return best;
 }
 
 type Thumb = 0 | 1;
@@ -125,12 +234,21 @@ export function RangeSlider({
   error,
   inputErrorText = defaultInputError,
   name,
+  defaultScale = "linear",
+  scaleToggle,
+  showCount = false,
+  countLabel,
+  presets,
+  emptyGuard,
   className,
 }: RangeSliderProps) {
   const id = useId();
+  const hasData = Boolean(histogram?.some((h) => h > 0)) && !histogramLoading;
+  const [scaleMode, setScaleMode] = useState<RangeScale>(defaultScale);
+  const scale = useMemo(() => densityScale(histogram, min, max, hasData ? scaleMode : "linear"), [histogram, min, max, scaleMode, hasData]);
+  const [announce, setAnnounce] = useState("");
   const labelId = `${id}-label`;
   const errorId = `${id}-error`;
-  const span = Math.max(max - min, Number.EPSILON);
 
   const [inner, setInner] = useState<RangeValue>(defaultValue ?? [min, max]);
   const controlled = valueProp !== undefined;
@@ -180,7 +298,7 @@ export function RangeSlider({
     [controlled, onChange],
   );
 
-  const pct = (n: number) => clamp(((n - min) / span) * 100, 0, 100);
+  const pct = (n: number) => clamp(scale.toPos(n) * 100, 0, 100);
   const loPct = pct(lo);
   const hiPct = pct(hi);
 
@@ -189,7 +307,7 @@ export function RangeSlider({
   const valueAt = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return min;
-    return min + clamp((clientX - rect.left) / rect.width, 0, 1) * span;
+    return scale.toValue(clamp((clientX - rect.left) / rect.width, 0, 1));
   };
 
   const focusThumb = (thumb: Thumb) => {
@@ -243,7 +361,7 @@ export function RangeSlider({
     drag.current = null;
     setDragging(false);
     setActive(null);
-    if (d.changed) onChangeEnd?.(latest.current);
+    if (d.changed) committed(latest.current);
   };
 
   /* ---------- Keyboard ---------- */
@@ -280,7 +398,7 @@ export function RangeSlider({
     e.preventDefault();
     setTop(thumb);
     const next = withThumb(cur, thumb, target);
-    if (update(next)) onChangeEnd?.(next);
+    if (update(next)) committed(next);
   };
 
   /* ---------- Inputs ---------- */
@@ -316,8 +434,61 @@ export function RangeSlider({
     if (text === null) return;
     const n = parse(text);
     if (n !== null) update(withThumb(latest.current, thumb, n));
-    onChangeEnd?.(latest.current);
+    committed(latest.current);
   };
+
+  /* ---------- Counts, presets, empty guard ---------- */
+
+  const nf = new Intl.NumberFormat();
+  const total = hasData ? histogram!.reduce((t, h) => t + Math.max(0, h), 0) : 0;
+  const countOf = (r: RangeValue) => (hasData ? Math.round(countInRange(histogram!, min, max, r)) : 0);
+  const count = countOf(value);
+  const countText = (r: RangeValue) => {
+    const c = countOf(r);
+    return countLabel ? countLabel(c, total) : `${nf.format(c)} of ${nf.format(total)} items (${total ? Math.round((c / total) * 100) : 0}%)`;
+  };
+  const showGuard = (emptyGuard ?? showCount) && hasData && count === 0;
+
+  /** After a committed change: tell the parent and announce the new count once (not on every drag frame). */
+  function committed(next: RangeValue) {
+    onChangeEnd?.(next);
+    if (hasData && (showCount || emptyGuard)) {
+      const c = countOf(next);
+      setAnnounce(c === 0 ? `No items between ${formatValue(next[0])} and ${formatValue(next[1])}.` : String(countText(next)));
+    }
+  }
+
+  const presetList: RangePreset[] =
+    presets === "quantiles"
+      ? hasData
+        ? (() => {
+            const q25 = snap(quantileOf(histogram!, min, max, 0.25));
+            const q75 = snap(quantileOf(histogram!, min, max, 0.75));
+            return [
+              { label: "Lowest 25%", value: [min, Math.max(q25, min + minGap)] },
+              { label: "Middle 50%", value: [q25, Math.max(q75, q25 + minGap)] },
+              { label: "Top 25%", value: [Math.min(q75, max - minGap), max] },
+            ];
+          })()
+        : []
+      : (presets ?? []);
+  const apply = (r: RangeValue) => {
+    const next: RangeValue = [clamp(snap(r[0]), min, max), clamp(snap(r[1]), min, max)];
+    if (next[1] - next[0] < minGap) next[1] = Math.min(max, next[0] + minGap);
+    if (update(next)) committed(next);
+  };
+  const widen = () => {
+    const r = widenToItems(histogram!, min, max, value);
+    if (!r) return;
+    // Round outwards so the reached items are really inside.
+    const stepOut = (n: number, dir: -1 | 1) => clamp(min + (dir < 0 ? Math.floor((n - min) / step) : Math.ceil((n - min) / step)) * step, min, max);
+    apply([stepOut(r[0], -1), stepOut(r[1], 1)]);
+  };
+  const ticks = scale.edges.length > 1 && hasData && scaleMode === "density" ? [0, 0.25, 0.5, 0.75, 1].map((p) => ({ p, v: snap(scale.toValue(p)) })) : [];
+  const chip =
+    "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 motion-reduce:transition-none disabled:cursor-not-allowed";
+  const chipOff = "border-zinc-300 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800";
+  const chipOn = "border-indigo-600 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500/25 dark:text-indigo-100";
 
   /* ---------- Rendering ---------- */
 
@@ -386,17 +557,20 @@ export function RangeSlider({
                 {histogramEmptyText}
               </div>
             ) : (
-              <div className="flex h-full items-end gap-[2px]">
+              <div className="relative h-full">
                 {bars.map((h, i) => {
-                  const b0 = (i / bars.length) * 100;
-                  const b1 = ((i + 1) / bars.length) * 100;
+                  // Each bar spans its stretch of the track: equal widths when even, wider where items crowd.
+                  const b0 = (scale.edges[i] ?? i / bars.length) * 100;
+                  const b1 = (scale.edges[i + 1] ?? (i + 1) / bars.length) * 100;
                   const from = clamp(((loPct - b0) / (b1 - b0)) * 100, 0, 100);
                   const to = clamp(((hiPct - b0) / (b1 - b0)) * 100, 0, 100);
                   return (
                     <span
                       key={i}
-                      className="flex-1 rounded-t-[3px]"
+                      className="absolute bottom-0 rounded-t-[3px] transition-[left,width] duration-300 ease-out motion-reduce:transition-none"
                       style={{
+                        left: `calc(${b0}% + 1px)`,
+                        width: `max(1px, calc(${b1 - b0}% - 2px))`,
                         height: h > 0 ? `${Math.max((h / tallest) * 100, 4)}%` : 2,
                         background: `linear-gradient(to right, var(--rs-bar) ${from}%, var(--rs-bar-on) ${from}% ${to}%, var(--rs-bar) ${to}%)`,
                       }}
@@ -442,7 +616,10 @@ export function RangeSlider({
                 onFocus={() => setTop(thumb)}
                 style={{ left: `${p}%`, zIndex: top === thumb ? 3 : 2 } as CSSProperties}
                 className={cn(
-                  "group/thumb absolute top-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none",
+                  // The 40px hit area leans outwards (low thumb to the left, high to the right) with the dot
+                  // still on the value, so two close thumbs each keep a target of at least 24px.
+                  "group/thumb absolute top-1/2 flex size-10 -translate-y-1/2 items-center rounded-full outline-none",
+                  thumb === 0 ? "-translate-x-[30px] justify-end" : "-translate-x-[10px] justify-start",
                   anim,
                   disabled ? "cursor-not-allowed" : dragging && active === thumb ? "cursor-grabbing" : "cursor-grab",
                 )}
@@ -460,7 +637,8 @@ export function RangeSlider({
                   <span
                     aria-hidden
                     className={cn(
-                      "pointer-events-none absolute bottom-full left-1/2 mb-0.5 transition-[opacity,translate] duration-150 motion-reduce:transition-none",
+                      "pointer-events-none absolute bottom-full mb-0.5 transition-[opacity,translate] duration-150 motion-reduce:transition-none",
+                      thumb === 0 ? "left-[30px]" : "left-[10px]",
                       showTip
                         ? "translate-y-0 opacity-100"
                         : "translate-y-1 opacity-0 group-focus-visible/thumb:translate-y-0 group-focus-visible/thumb:opacity-100",
@@ -480,7 +658,89 @@ export function RangeSlider({
             );
           })}
         </div>
+        {ticks.length > 0 && (
+          // The spacing is uneven by design: labels show where values really fall.
+          <div aria-hidden className="relative -mt-1 h-4">
+            {ticks.map(({ p, v }) => (
+              <span
+                key={p}
+                className={cn(
+                  "absolute top-0 whitespace-nowrap text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400",
+                  p === 0 ? "" : p === 1 ? "-translate-x-full" : "-translate-x-1/2",
+                )}
+                style={{ left: `${p * 100}%` }}
+              >
+                {formatValue(v)}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
+
+      {(showCount || (scaleToggle && hasData)) && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          {showCount ? (
+            <p className="text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{histogramLoading ? "Counting…" : hasData ? countText(value) : ""}</p>
+          ) : (
+            <span />
+          )}
+          {scaleToggle && hasData && (
+            <div role="group" aria-label="Track spacing" className="flex rounded-lg border border-zinc-200 p-0.5 dark:border-zinc-800">
+              {(
+                [
+                  ["linear", "Even"],
+                  ["density", "By items"],
+                ] as const
+              ).map(([mode, text]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={scaleMode === mode}
+                  disabled={disabled}
+                  onClick={() => setScaleMode(mode)}
+                  className={cn(
+                    "min-h-8 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                    scaleMode === mode ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
+                  )}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {presetList.length > 0 && (
+        <div role="group" aria-label="Quick ranges" className="mt-3 flex flex-wrap gap-1.5">
+          {presetList.map((pr) => {
+            const on = pr.value[0] === lo && pr.value[1] === hi;
+            return (
+              <button key={pr.label} type="button" aria-pressed={on} disabled={disabled} onClick={() => apply(pr.value)} className={cn(chip, on ? chipOn : chipOff)}>
+                {pr.label}
+                <span className={cn("tabular-nums", on ? "text-indigo-100" : "text-zinc-500 dark:text-zinc-400")}>
+                  {formatValue(pr.value[0])}–{formatValue(pr.value[1])}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {showGuard && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+          <span>
+            No items between {formatValue(lo)} and {formatValue(hi)}.
+          </span>
+          <button type="button" onClick={widen} disabled={disabled} className={cn(chip, "border-amber-400 bg-white text-amber-900 hover:bg-amber-100 dark:border-amber-500/50 dark:bg-transparent dark:text-amber-100 dark:hover:bg-amber-500/15")}>
+            Widen to the nearest items
+          </button>
+        </div>
+      )}
+
+      <p aria-live="polite" className="sr-only">
+        {announce}
+      </p>
 
       {showInputs && (
         <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">

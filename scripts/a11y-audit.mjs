@@ -203,6 +203,41 @@ const STATES = {
       },
     },
   ],
+  "/components/range-slider": [
+    {
+      label: "empty range guard, even spacing",
+      run: async (p) => {
+        const w = p.locator('[id$="-panel-preview"]').first();
+        const max = w.getByRole("spinbutton", { name: "Max" });
+        const min = w.getByRole("spinbutton", { name: "Min" });
+        await max.fill("470");
+        await max.press("Enter");
+        await min.fill("410");
+        await min.press("Enter");
+        await w.getByRole("button", { name: "Even" }).click();
+      },
+    },
+    {
+      label: "middle preset",
+      run: (p) => p.locator('[id$="-panel-preview"]').first().getByRole("button", { name: /^Middle 50%/ }).click(),
+    },
+  ],
+  "/components/audio-annotator": [
+    {
+      label: "marker added, segment selected, shortcuts open",
+      run: async (p) => {
+        const w = p.locator('[id$="-panel-preview"]').first();
+        await p.waitForFunction(() => document.querySelector("[role=slider] svg path"), null, { timeout: 45000 });
+        const wave = w.getByRole("slider", { name: "Playback position" });
+        await wave.scrollIntoViewIfNeeded();
+        const box = await wave.boundingBox();
+        await p.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
+        await w.getByRole("button", { name: /^Play segment 0:18/ }).click();
+        await w.getByRole("button", { name: "Pause" }).click().catch(() => {});
+        await w.getByRole("button", { name: "Keyboard shortcuts" }).click();
+      },
+    },
+  ],
   "/components/dependency-flow": [
     {
       label: "cycle shown, used-by trace, list view",

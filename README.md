@@ -38,8 +38,8 @@ All 30 components of the 90 day plan, 2 per week.
 | 10 | 42 | Breadcrumbs | navbar | [/components/breadcrumbs](https://lofistack-sayan.netlify.app/components/breadcrumbs) |
 | 11 | 73 | Code Review Workspace | table | [/components/code-review](https://lofistack-sayan.netlify.app/components/code-review) |
 | 11 | 74 | Dependency Flow Visualizer | chart | [/components/dependency-flow](https://lofistack-sayan.netlify.app/components/dependency-flow) |
+| 12 | 75 | Audio Waveform Annotator | input | [/components/audio-annotator](https://lofistack-sayan.netlify.app/components/audio-annotator) |
 | 12 | 10 | Dual Range Slider | input | [/components/range-slider](https://lofistack-sayan.netlify.app/components/range-slider) |
-| 12 | 61 | Vertical Timeline | section | [/components/timeline](https://lofistack-sayan.netlify.app/components/timeline) |
 | 13 | 38 | Mega Menu Navbar | navbar | [/components/mega-menu-navbar](https://lofistack-sayan.netlify.app/components/mega-menu-navbar) |
 | 13 | 55 | Countdown Timer | loader | [/components/countdown-timer](https://lofistack-sayan.netlify.app/components/countdown-timer) |
 | 14 | 62 | Before/After Slider | section | [/components/before-after-slider](https://lofistack-sayan.netlify.app/components/before-after-slider) |

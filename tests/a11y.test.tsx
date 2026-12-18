@@ -3,6 +3,8 @@ import axe from "axe-core";
 import type { ComponentType } from "react";
 import { describe, expect, it } from "vitest";
 import * as activityHeatmap from "@/app/components/activity-heatmap/demos";
+import * as audioAnnotator from "@/app/components/audio-annotator/demos";
+import * as rangeSlider from "@/app/components/range-slider/demos";
 import * as animatedTabs from "@/app/components/animated-tabs/demos";
 import * as codeReview from "@/app/components/code-review/demos";
 import * as commandPalette from "@/app/components/command-palette/demos";
@@ -53,6 +55,8 @@ const PAGES: Record<string, Record<string, unknown>> = {
   breadcrumbs,
   "code-review": codeReview,
   "dependency-flow": dependencyFlow,
+  "audio-annotator": audioAnnotator,
+  "range-slider": rangeSlider,
 };
 
 const demos = Object.entries(PAGES).flatMap(([page, mod]) =>
