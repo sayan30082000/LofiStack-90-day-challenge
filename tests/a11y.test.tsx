@@ -4,10 +4,12 @@ import type { ComponentType } from "react";
 import { describe, expect, it } from "vitest";
 import * as activityHeatmap from "@/app/components/activity-heatmap/demos";
 import * as animatedTabs from "@/app/components/animated-tabs/demos";
+import * as codeReview from "@/app/components/code-review/demos";
 import * as commandPalette from "@/app/components/command-palette/demos";
 import * as breadcrumbs from "@/app/components/breadcrumbs/demos";
 import * as banglaInput from "@/app/components/bangla-phonetic-input/demos";
 import * as confirmDialog from "@/app/components/confirm-dialog/demos";
+import * as dependencyFlow from "@/app/components/dependency-flow/demos";
 import * as dataTable from "@/app/components/data-table/demos";
 import * as donutChart from "@/app/components/donut-chart/demos";
 import * as multiStepForm from "@/app/components/multi-step-form/demos";
@@ -49,6 +51,8 @@ const PAGES: Record<string, Record<string, unknown>> = {
   "data-table": dataTable,
   toast: toastDemos,
   breadcrumbs,
+  "code-review": codeReview,
+  "dependency-flow": dependencyFlow,
 };
 
 const demos = Object.entries(PAGES).flatMap(([page, mod]) =>
@@ -72,5 +76,6 @@ describe("axe: released demos have no structural violations", () => {
     });
     const summary = result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
     expect(summary).toEqual([]);
-  });
+    // axe in jsdom is slow on big demos (code-review renders both layouts); 5s is too tight under full-suite load.
+  }, 20_000);
 });

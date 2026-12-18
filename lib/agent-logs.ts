@@ -124,6 +124,15 @@ export const agentLogs: AgentLog[] = [
       "Found two real bugs. 1) Every live page threw React error #418 (hydration mismatch), so React threw away the server HTML and re-rendered each page in the browser. The same build had no error locally, so it compared the live HTML with a local build, ruled out Netlify's HUD script by blocking and removing it, and found Netlify injects an HTML comment into <head>; removing just that comment made the error disappear. Fix: the layout no longer renders its own <head> (the theme script moved to the top of <body>, checked for no flash). 2) The OTP page crashed Chrome in development: each OTP input started a WebOTP request on mount, and any two on one page aborted each other until the tab died; fix: only the focused input asks. Guards: npm run check:hydration (now in CI) and a WebOTP test, both failing on the old code. Saved a day of guessing.",
     automated: true,
   },
+  {
+    week: 11,
+    task: "Review this week’s two new components (Code Review Workspace, Dependency Flow) before release, then fix what the review finds",
+    agent: "Claude Code (/code-review)",
+    workflow: "Review the uncommitted diff for correctness bugs, line by line and by tracing callers: for each hunk ask who reads it, what an odd input (empty, repeated, very large) does, and what breaks half way. Report each finding with a concrete failure scenario and a severity. Then fix the important ones with the smallest change, add a test that fails on the old code for each, and rerun lint, types, the full test suite and the accessibility audit.",
+    result:
+      "The review flagged 4 important bugs in Code Review Workspace, each with a way to trigger it. 1) On phones the diff showed the unified layout while the Split button was marked pressed, so screen readers announced the wrong view; auto view now follows the measured width. 2) The decision callback ran inside a React state updater, so it fired twice per click in development; moved out. 3) A comment on an unchanged line inside a folded block was invisible but still blocked Approve, so a review could never be approved; lines with comments are no longer folded. 4) The diff built a full n×m table: two 10,000-line files needed about 400 MB and could crash the tab. It now skips the shared start and end and falls back above 4 million cells: 20,000 shared lines plus 1 edit diff instantly, and a 5,000-line rewrite finishes in under a second. Added 2 tests (huge diffs; a comment inside unchanged lines) that fail on the old code. A slow accessibility test (axe on the doubled layout) got a longer timeout. Result: 324 tests pass; lint, types and the a11y audit are clean.",
+    automated: true,
+  },
 ];
 
 /** One different kind of task per week. Week 1 is already logged above. */
@@ -204,9 +213,9 @@ Add an "npm test" script, run the tests, fix any real bug you find in the compon
   {
     week: 11,
     kind: "Code review and refactor",
-    task: "Review the 10 newest components for duplication and refactor shared logic",
+    task: "Review this week’s two new components (Code Review Workspace, Dependency Flow) before release, then fix what the review finds",
     agent: "Claude Code",
-    prompt: `Review components/ui/ for repeated logic (controlled/uncontrolled state, outside-click handling, focus traps, keyboard lists). Propose shared hooks in lib/hooks/, refactor the components to use them without changing behaviour, run lint and the build, and summarise the lines removed per component.`,
+    prompt: `Review the uncommitted diff for correctness bugs, line by line and by tracing callers: for each hunk ask who reads it, what an odd input (empty, repeated, very large) does, and what breaks half way. Report each finding with a concrete failure scenario and a severity. Then fix the important ones with the smallest change, add a test that fails on the old code for each, and rerun lint, types, the full test suite and the accessibility audit.`,
   },
   {
     week: 12,

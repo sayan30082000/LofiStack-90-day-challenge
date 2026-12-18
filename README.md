@@ -36,8 +36,8 @@ All 30 components of the 90 day plan, 2 per week.
 | 09 | 46 | Data Table | table | [/components/data-table](https://lofistack-sayan.netlify.app/components/data-table) |
 | 10 | 35 | Toast System | modal | [/components/toast](https://lofistack-sayan.netlify.app/components/toast) |
 | 10 | 42 | Breadcrumbs | navbar | [/components/breadcrumbs](https://lofistack-sayan.netlify.app/components/breadcrumbs) |
-| 11 | 48 | Kanban Board | table | [/components/kanban-board](https://lofistack-sayan.netlify.app/components/kanban-board) |
-| 11 | 66 | Gauge Chart | chart | [/components/gauge-chart](https://lofistack-sayan.netlify.app/components/gauge-chart) |
+| 11 | 73 | Code Review Workspace | table | [/components/code-review](https://lofistack-sayan.netlify.app/components/code-review) |
+| 11 | 74 | Dependency Flow Visualizer | chart | [/components/dependency-flow](https://lofistack-sayan.netlify.app/components/dependency-flow) |
 | 12 | 10 | Dual Range Slider | input | [/components/range-slider](https://lofistack-sayan.netlify.app/components/range-slider) |
 | 12 | 61 | Vertical Timeline | section | [/components/timeline](https://lofistack-sayan.netlify.app/components/timeline) |
 | 13 | 38 | Mega Menu Navbar | navbar | [/components/mega-menu-navbar](https://lofistack-sayan.netlify.app/components/mega-menu-navbar) |

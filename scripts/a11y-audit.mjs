@@ -190,6 +190,35 @@ const STATES = {
       },
     },
   ],
+  "/components/code-review": [
+    {
+      label: "decisions, a comment draft and shortcuts",
+      run: async (p) => {
+        const w = p.locator('[id$="-panel-preview"]').first();
+        await w.getByRole("button", { name: /^Accept change 1 of/ }).first().click();
+        await w.getByRole("button", { name: /^Reject change 2 of/ }).first().click();
+        await w.getByRole("button", { name: "Comment on new line 4" }).first().click({ force: true });
+        await w.getByRole("button", { name: "Keyboard shortcuts" }).click();
+        await w.getByRole("button", { name: "Approve" }).click({ force: true });
+      },
+    },
+  ],
+  "/components/dependency-flow": [
+    {
+      label: "cycle shown, used-by trace, list view",
+      run: async (p) => {
+        const w = p.locator('[id$="-panel-preview"]').first();
+        await w.getByRole("checkbox").check();
+        await w.getByRole("button", { name: "Show" }).click();
+        await w.getByRole("button", { name: "Used by" }).click();
+        await w.getByRole("button", { name: "api-client" }).click();
+      },
+    },
+    {
+      label: "list view",
+      run: (p) => p.locator('[id$="-panel-preview"]').first().getByRole("button", { name: "List" }).click(),
+    },
+  ],
   "/components/tree-view": [
     { label: "changes only", run: (p) => p.getByRole("button", { name: /^Changes/ }).first().click() },
   ],
